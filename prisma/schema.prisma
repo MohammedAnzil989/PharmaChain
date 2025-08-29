@@ -1,0 +1,154 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+// Looking for ways to speed up your queries, or scale easily with your serverless or edge functions?
+// Try Prisma Accelerate: https://pris.ly/cli/accelerate-init
+
+generator client {
+  provider = "prisma-client-js"
+  output   = "../node_modules/.prisma/client"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  CUSTOMER
+  PHARMACY
+  DELIVERYMAN
+}
+ 
+
+
+model User {
+  id           String    @id @default(uuid())
+  firstName    String
+  lastName     String
+  email        String    @unique
+  password     String
+  role         Role      @default(CUSTOMER)
+  walletAddress String?   @unique // Add this line
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  
+  customer     Customer?
+  pharmacy        Pharmacy?
+  deliveryman  Deliveryman?
+}
+
+model Customer {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id])
+  name        String
+  address     String
+  phone       String
+  order       Order[]
+
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Pharmacy {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id])
+  name        String
+  address     String
+  phone       String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  menuItem    MenuItem[]
+  order       Order[]
+}
+
+model Deliveryman {
+  id          String   @id @default(uuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id])
+  name        String
+  address     String
+  phone       String
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+  order       Order[]
+}
+
+enum OrderStatus {
+  PLACED
+  ACCEPTED
+  PREPARING
+  READY_FOR_PICKUP
+  IN_TRANSIT
+  DELIVERED
+  CANCELLED
+}
+
+model MenuItem {
+  id          String    @id @default(uuid())
+  pharmacyId     String
+  name        String
+  description String?
+  price       Float
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+
+  pharmacy       Pharmacy     @relation(fields: [pharmacyId], references: [id])
+  orderItems  OrderItem[]
+}
+
+model Order {
+  id               String    @id @default(uuid())
+  customerId       String
+  pharmacyId          String
+  deliverymanId    String?
+  status           OrderStatus @default(PLACED)
+  totalAmount      Float
+  receiptUrl       String?
+  receiptKey       String?  // S3 object key
+  receiptHash      String?  // For verification
+  
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  customer         Customer  @relation(fields: [customerId], references: [id])
+  pharmacy            Pharmacy     @relation(fields: [pharmacyId], references: [id])
+  deliveryman      Deliveryman? @relation(fields: [deliverymanId], references: [id])
+  items            OrderItem[]
+  verificationLogs VerificationLog[]
+  deliveryrequest  DeliveryRequest?
+}
+
+model OrderItem {
+  id          String    @id @default(uuid())
+  orderId     String
+  menuItemId  String
+  quantity    Int
+  price       Float     // Snapshot of price at time of order
+  specialInstructions String?
+
+  order       Order     @relation(fields: [orderId], references: [id])
+  menuItem    MenuItem  @relation(fields: [menuItemId], references: [id])
+}
+
+model VerificationLog {
+  id          String    @id @default(uuid())
+  orderId     String
+  verifiedBy  Role
+  verifiedAt  DateTime  @default(now())
+  isVerified  Boolean
+  notes       String?
+  verificationCode String?
+
+  order       Order     @relation(fields: [orderId], references: [id])
+}
+
+model DeliveryRequest {
+  id          String   @id @default(uuid())
+  orderId     String   @unique
+  order       Order    @relation(fields: [orderId], references: [id])
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
